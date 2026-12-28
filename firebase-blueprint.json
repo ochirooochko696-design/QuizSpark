@@ -1,0 +1,101 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Student or teacher profile stats stored privately per authenticated Google user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Player display name." },
+        "avatarIndex": { "type": "integer", "description": "Selected avatar badge index (0..7)." },
+        "totalGames": { "type": "integer", "description": "Total completed games." },
+        "totalWins": { "type": "integer", "description": "Total first-place finishes." },
+        "totalScore": { "type": "integer", "description": "Cumulative quiz points earned." },
+        "bestStreak": { "type": "integer", "description": "Longest consecutive correct answer streak." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated." }
+      },
+      "required": ["userId", "displayName", "avatarIndex", "totalGames", "totalWins", "totalScore", "bestStreak", "createdAt", "updatedAt"]
+    },
+    "MatchResult": {
+      "title": "MatchResult",
+      "description": "Completed solo or live multiplayer quiz session record owned by a student.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "quizId": { "type": "string", "description": "ID of the played quiz." },
+        "quizTitle": { "type": "string", "description": "Snapshot of quiz title." },
+        "category": { "type": "string", "description": "Quiz subject category." },
+        "mode": { "type": "string", "enum": ["SOLO", "LIVE"], "description": "Game mode played." },
+        "score": { "type": "integer", "description": "Final points earned." },
+        "correctCount": { "type": "integer", "description": "Number of correct answers." },
+        "totalQuestions": { "type": "integer", "description": "Total questions in quiz." },
+        "bestStreak": { "type": "integer", "description": "Best streak in this match." },
+        "rank": { "type": "integer", "description": "Final rank achieved." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when saved." }
+      },
+      "required": ["userId", "quizId", "quizTitle", "category", "mode", "score", "correctCount", "totalQuestions", "bestStreak", "rank", "createdAt"]
+    },
+    "Quiz": {
+      "title": "Quiz",
+      "description": "Student or teacher authored Kahoot-style quiz deck.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Creator Firebase Auth UID." },
+        "ownerName": { "type": "string", "description": "Creator display name." },
+        "title": { "type": "string", "description": "Quiz title." },
+        "description": { "type": "string", "description": "Short quiz summary." },
+        "category": { "type": "string", "description": "Subject category." },
+        "colorHex": { "type": "string", "description": "Card accent hex color." },
+        "sharedPublic": { "type": "boolean", "description": "Whether visible to all signed-in students." },
+        "questionCount": { "type": "integer", "description": "Number of questions in the quiz." },
+        "questions": { "type": "array", "description": "Bounded list (1..30) of quiz question maps." },
+        "playsCount": { "type": "integer", "description": "Play counter." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated." }
+      },
+      "required": ["ownerId", "ownerName", "title", "description", "category", "colorHex", "sharedPublic", "questionCount", "questions", "playsCount", "createdAt", "updatedAt"]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Live multiplayer quiz room keyed by its 6-digit PIN.",
+      "type": "object",
+      "properties": {
+        "pin": { "type": "string", "description": "6-digit room PIN matching document ID." },
+        "hostId": { "type": "string", "description": "Room host Firebase Auth UID." },
+        "hostName": { "type": "string", "description": "Host display name." },
+        "quizId": { "type": "string", "description": "Source quiz identifier." },
+        "quizTitle": { "type": "string", "description": "Snapshot title of the quiz." },
+        "category": { "type": "string", "description": "Snapshot category of the quiz." },
+        "status": { "type": "string", "enum": ["waiting", "playing", "question_result", "finished"], "description": "Current room lifecycle state." },
+        "currentQuestionIndex": { "type": "integer", "description": "Active zero-based question index." },
+        "questionCount": { "type": "integer", "description": "Total number of questions." },
+        "questions": { "type": "array", "description": "Snapshot list of questions for synchronized play." },
+        "memberUids": { "type": "array", "description": "Bounded list of joined participant UIDs (max 50)." },
+        "players": { "type": "object", "description": "Map keyed by UID storing each player's displayName, avatarIndex, score, streak, and last answer." },
+        "questionStartedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when the active question began." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated." }
+      },
+      "required": ["pin", "hostId", "hostName", "quizId", "quizTitle", "category", "status", "currentQuestionIndex", "questionCount", "questions", "memberUids", "players", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private user stats and profile."
+    },
+    "/users/{userId}/results/{resultId}": {
+      "schema": { "$ref": "MatchResult" },
+      "description": "Private saved match results for a user."
+    },
+    "/quizzes/{quizId}": {
+      "schema": { "$ref": "Quiz" },
+      "description": "Custom quizzes authored by users."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "GameRoom" },
+      "description": "Live multiplayer quiz rooms indexed by 6-digit PIN."
+    }
+  }
+}

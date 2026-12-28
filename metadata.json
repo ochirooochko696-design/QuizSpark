@@ -1,0 +1,6 @@
+{
+  "name": "QuizSpark",
+  "description": "Оюутан, сурагчдад зориулсан Kahoot! хэв маягийн интерактив асуулт хариултын тоглоом.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,226 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPin(pin) {
+      return pin is string && pin.size() == 6 && pin.matches('^[0-9]{6}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.avatarIndex is int && data.avatarIndex >= 0 && data.avatarIndex <= 7 &&
+             data.totalGames is int && data.totalGames >= 0 && data.totalGames <= 100000 &&
+             data.totalWins is int && data.totalWins >= 0 && data.totalWins <= 100000 &&
+             data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 100000000 &&
+             data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 10000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMatchResult(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.quizId is string && data.quizId.size() >= 1 && data.quizId.size() <= 128 &&
+             data.quizTitle is string && data.quizTitle.size() >= 1 && data.quizTitle.size() <= 100 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.mode in ['SOLO', 'LIVE'] &&
+             data.score is int && data.score >= 0 && data.score <= 500000 &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 100 &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 100 &&
+             data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 100 &&
+             data.rank is int && data.rank >= 1 && data.rank <= 200 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidQuiz(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 60 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+             data.description is string && data.description.size() <= 300 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.colorHex is string && data.colorHex.size() >= 4 && data.colorHex.size() <= 10 &&
+             data.sharedPublic is bool &&
+             data.questionCount is int && data.questionCount >= 1 && data.questionCount <= 30 &&
+             data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 30 &&
+             data.questions.size() == data.questionCount &&
+             data.questions[0] is map &&
+             data.playsCount is int && data.playsCount >= 0 && data.playsCount <= 10000000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRoom(data) {
+      return isValidPin(data.pin) &&
+             data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60 &&
+             data.quizId is string && data.quizId.size() >= 1 && data.quizId.size() <= 128 &&
+             data.quizTitle is string && data.quizTitle.size() >= 1 && data.quizTitle.size() <= 100 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.status in ['waiting', 'playing', 'question_result', 'finished'] &&
+             data.currentQuestionIndex is int && data.currentQuestionIndex >= 0 && data.currentQuestionIndex <= 30 &&
+             data.questionCount is int && data.questionCount >= 1 && data.questionCount <= 30 &&
+             data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 30 &&
+             data.questions.size() == data.questionCount &&
+             data.questions[0] is map &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.players is map && data.players.size() <= 50 &&
+             (!('questionStartedAt' in data) || isValidTimestamp(data.questionStartedAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'avatarIndex', 'totalGames', 'totalWins', 'totalScore', 'bestStreak', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'avatarIndex', 'totalGames', 'totalWins', 'totalScore', 'bestStreak', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarIndex', 'totalGames', 'totalWins', 'totalScore', 'bestStreak', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- /users/{userId}/results/{resultId} ---
+      match /results/{resultId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(resultId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(resultId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'quizId', 'quizTitle', 'category', 'mode', 'score', 'correctCount', 'totalQuestions', 'bestStreak', 'rank', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'quizId', 'quizTitle', 'category', 'mode', 'score', 'correctCount', 'totalQuestions', 'bestStreak', 'rank', 'createdAt']) &&
+                         isValidMatchResult(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(resultId);
+      }
+    }
+
+    // --- /quizzes/{quizId} ---
+    match /quizzes/{quizId} {
+      allow get: if isSignedIn() &&
+                    isValidId(quizId) &&
+                    (existing().ownerId == request.auth.uid || existing().sharedPublic == true);
+
+      allow list: if isSignedIn() &&
+                     (existing().ownerId == request.auth.uid || existing().sharedPublic == true);
+
+      allow create: if isSignedIn() &&
+                       isValidId(quizId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().playsCount == 0 &&
+                       incoming().keys().hasAll(['ownerId', 'ownerName', 'title', 'description', 'category', 'colorHex', 'sharedPublic', 'questionCount', 'questions', 'playsCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'ownerName', 'title', 'description', 'category', 'colorHex', 'sharedPublic', 'questionCount', 'questions', 'playsCount', 'createdAt', 'updatedAt']) &&
+                       isValidQuiz(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(quizId) &&
+                       isValidQuiz(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Tier 1: Owner edits quiz fields
+                         (existing().ownerId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['ownerName', 'title', 'description', 'category', 'colorHex', 'sharedPublic', 'questionCount', 'questions', 'playsCount', 'updatedAt'])) ||
+                         // Tier 2: Any signed-in student increments play count on a public quiz
+                         (existing().sharedPublic == true &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['playsCount', 'updatedAt']) &&
+                          incoming().playsCount == existing().playsCount + 1)
+                       );
+
+      allow delete: if isSignedIn() && isValidId(quizId) && existing().ownerId == request.auth.uid;
+    }
+
+    // --- /rooms/{roomId} (roomId == 6-digit PIN) ---
+    match /rooms/{roomId} {
+      // Exact PIN lookup allowed for signed-in users so students can join by PIN
+      allow get: if isSignedIn() && isValidPin(roomId);
+      // Listing strictly scoped to rooms where user is a member
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidPin(roomId) &&
+                       incoming().pin == roomId &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().status == 'waiting' &&
+                       incoming().currentQuestionIndex == 0 &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll(['pin', 'hostId', 'hostName', 'quizId', 'quizTitle', 'category', 'status', 'currentQuestionIndex', 'questionCount', 'questions', 'memberUids', 'players', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['pin', 'hostId', 'hostName', 'quizId', 'quizTitle', 'category', 'status', 'currentQuestionIndex', 'questionCount', 'questions', 'memberUids', 'players', 'questionStartedAt', 'createdAt', 'updatedAt']) &&
+                       isValidRoom(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidPin(roomId) &&
+                       isValidRoom(incoming()) &&
+                       existing().status != 'finished' &&
+                       incoming().pin == existing().pin &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().quizId == existing().quizId &&
+                       incoming().questions == existing().questions &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Tier 1: Host controls game flow (start, next question, reveal, finish)
+                         (existing().hostId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'currentQuestionIndex', 'questionStartedAt', 'updatedAt'])) ||
+                         // Tier 2: Student joins waiting room (adds self to memberUids & own player map key only)
+                         (existing().status == 'waiting' &&
+                          request.auth.uid in incoming().memberUids &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          incoming().memberUids.size() <= existing().memberUids.size() + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'players', 'updatedAt']) &&
+                          incoming().players.diff(existing().players).affectedKeys().hasOnly([request.auth.uid])) ||
+                         // Tier 3: Joined player updates only their own score/answer during playing state
+                         (existing().status == 'playing' &&
+                          request.auth.uid in existing().memberUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['players', 'updatedAt']) &&
+                          incoming().players.diff(existing().players).affectedKeys().hasOnly([request.auth.uid]))
+                       );
+
+      allow delete: if isSignedIn() && isValidPin(roomId) && existing().hostId == request.auth.uid;
+    }
+  }
+}
